@@ -35,7 +35,7 @@ test('melodySeconds räknar längden från tempo', () => {
   assert.equal(melodySeconds({ bpm: 120, notes: 'A4 A4:2 R' }), 2)
 })
 
-for (const kind of ['quiz', 'emoji']) {
+for (const kind of ['quiz', 'music', 'emoji']) {
   test(`${kind}: fyra unika alternativ och giltigt facit`, () => {
     const list = CONTENT[kind]
     assert.ok(unique(list.map((q) => q.id)), 'unika id')
@@ -44,14 +44,15 @@ for (const kind of ['quiz', 'emoji']) {
       assert.ok(unique(q.options), q.id)
       assert.ok(q.options.every((o) => typeof o === 'string' && o.trim() === o && o.length > 0 && o.length <= 40), q.id)
       assert.ok(Number.isInteger(q.correct) && q.correct >= 0 && q.correct < 4, q.id)
-      const prompt = kind === 'quiz' ? q.text : q.emoji
+      const prompt = kind === 'emoji' ? q.emoji : q.text
       assert.ok(typeof prompt === 'string' && prompt.length > 0, q.id)
     }
   })
 }
 
 test('quiz: facit ligger inte alltid på samma plats i källan spelar ingen roll, men frågor är unika', () => {
-  assert.ok(unique(CONTENT.quiz.map((q) => q.text)))
+  assert.ok(unique([...CONTENT.quiz, ...CONTENT.music].map((q) => q.text)))
+  assert.ok(unique([...CONTENT.quiz, ...CONTENT.music].map((q) => q.id)))
   assert.ok(unique(CONTENT.emoji.map((q) => q.emoji)))
 })
 
@@ -95,16 +96,17 @@ test('melodier: giltiga noter, lagom långa och unika namn', () => {
 
 test('innehållet räcker till det längsta spelet utan att ta slut på någon sort', () => {
   assert.ok(CONTENT.quiz.length >= 40)
+  assert.ok(CONTENT.music.length >= 40)
   assert.ok(CONTENT.emoji.length >= 18)
   assert.ok(CONTENT.timeline.length >= 40)
   assert.ok(CONTENT.estimate.length >= 8)
-  assert.ok(CONTENT.melodies.length >= 12)
+  assert.ok(CONTENT.melodies.length >= 20)
   const s = E.newGame({ code: 'ABCD', seed: 3, length: 24 })
   E.join(s, 'p', 'x', '🎅', 0)
   E.start(s, CONTENT, 0)
   assert.equal(s.deck.length, 24)
   const count = (t) => s.deck.filter((q) => q.type === t).length
-  assert.deepEqual([count('quiz'), count('timeline'), count('melody'), count('emoji'), count('estimate')], [6, 9, 3, 3, 3])
+  assert.deepEqual([count('quiz'), count('music'), count('timeline'), count('melody'), count('emoji'), count('estimate')], [3, 3, 9, 4, 2, 3])
 })
 
 test('ett helt spel med riktigt innehåll går att spela igenom', () => {

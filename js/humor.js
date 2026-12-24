@@ -62,6 +62,13 @@ export const QUIPS = {
     'Den som googlar får kol i strumpan.',
     'Svara som om skinkan stod på spel.'
   ],
+  music: [
+    'Nu gäller det att ha lyssnat på mer än bara refrängen.',
+    'Sjung gärna svaret. Det hjälper inte, men det låter fint.',
+    'Allsångsledaren i dig får äntligen betalt.',
+    'Den som nynnar högst har oftast fel.',
+    'Svensktoppen möter skinkspadet.'
+  ],
   timeline: [
     'Äldre än farmors fruktkaka eller färskare än glöggen?',
     'Före eller efter att morfar somnade framför Kalle?',

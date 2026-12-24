@@ -11,9 +11,13 @@ export const AWAY_MS = 20000
 /** Svar som kommer strax efter tidens slut (nätfördröjning) släpps igenom. */
 const GRACE_MS = 1000
 
-const DURATIONS = { quiz: 20000, emoji: 20000, melody: 30000, timeline: 30000, estimate: 30000 }
-const PATTERN = ['quiz', 'timeline', 'melody', 'timeline', 'emoji', 'quiz', 'timeline', 'estimate']
-const FALLBACK = ['quiz', 'emoji', 'timeline', 'estimate', 'melody']
+const DURATIONS = { quiz: 20000, music: 20000, emoji: 20000, melody: 30000, timeline: 30000, estimate: 30000 }
+// Två varv om åtta: tre tidslinjefrågor och minst två musikfrågor i varje.
+const PATTERN = [
+  'quiz', 'timeline', 'melody', 'timeline', 'emoji', 'music', 'timeline', 'estimate',
+  'melody', 'timeline', 'quiz', 'timeline', 'music', 'melody', 'timeline', 'estimate'
+]
+const FALLBACK = ['quiz', 'music', 'emoji', 'timeline', 'estimate', 'melody']
 const ESTIMATE_PTS = [800, 600, 400, 250]
 
 export function durationFor (type) {
@@ -109,6 +113,7 @@ function buildDeck (s, content, rand) {
   s.anchor = tl.length ? { id: tl[0].id, text: tl[0].text, year: tl[0].year } : null
   const pools = {
     quiz: shuffle(content.quiz ?? [], rand),
+    music: shuffle(content.music ?? [], rand),
     emoji: shuffle(content.emoji ?? [], rand),
     melody: shuffle(content.melodies ?? [], rand),
     timeline: tl.slice(1),
@@ -117,6 +122,7 @@ function buildDeck (s, content, rand) {
   const names = [...(content.melodies ?? []).map((m) => m.name), ...(content.melodyDecoys ?? [])]
   const make = {
     quiz: (q) => ({ type: 'quiz', id: q.id, text: q.text, ...shuffledOptions(q, rand) }),
+    music: (q) => ({ type: 'music', id: q.id, text: q.text, ...shuffledOptions(q, rand) }),
     emoji: (q) => ({ type: 'emoji', id: q.id, emoji: q.emoji, ...shuffledOptions(q, rand) }),
     melody: (m) => {
       const wrong = shuffle(names.filter((n) => n !== m.name), rand).slice(0, 3)

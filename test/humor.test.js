@@ -26,7 +26,7 @@ test('julskämten har fråga och svar', () => {
 })
 
 test('varje frågesort har egna inledningsrepliker', () => {
-  for (const type of ['quiz', 'timeline', 'melody', 'emoji', 'estimate']) {
+  for (const type of ['quiz', 'music', 'timeline', 'melody', 'emoji', 'estimate']) {
     assert.ok(QUIPS[type].length >= 4, type)
     assert.ok(unique(QUIPS[type]), type)
     for (const s of QUIPS[type]) assert.ok(tidy(s) && s.length <= 90, s)

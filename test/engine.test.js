@@ -621,3 +621,54 @@ test('auto-läge går vidare av sig självt även efter julbocken', () => {
   assert.equal(s.phase, 'intro')
   assert.equal(s.qi, 2)
 })
+
+test('musikquiz: egen frågesort som hämtas ur content.music och rättas som quiz', () => {
+  const withMusic = {
+    ...content,
+    music: [
+      { id: 'mu1', text: 'M1?', options: ['a', 'b', 'c', 'd'], correct: 1 },
+      { id: 'mu2', text: 'M2?', options: ['a', 'b', 'c', 'd'], correct: 2 }
+    ]
+  }
+  const s = E.newGame({ code: 'ABCD', seed: 5, length: 8 })
+  E.join(s, 'p', 'x', '🎅', 0)
+  E.start(s, withMusic, 0)
+  const mu = s.deck.filter((q) => q.type === 'music')
+  assert.equal(mu.length, 1)
+  assert.equal(mu[0].options.length, 4)
+  const src = withMusic.music.find((q) => q.id === mu[0].id)
+  assert.equal(mu[0].options[mu[0].correct], src.options[src.correct])
+  assert.equal(E.durationFor('music'), E.durationFor('quiz'))
+})
+
+test('musikquiz: utan musikfrågor fylls platsen med annat', () => {
+  const s = E.newGame({ code: 'ABCD', seed: 5, length: 8 })
+  E.join(s, 'p', 'x', '🎅', 0)
+  E.start(s, content, 0)
+  assert.ok(s.deck.length > 0)
+  assert.ok(s.deck.every((q) => q.type !== 'music'))
+})
+
+test('ordningen: tre tidslinjefrågor per åtta och musik i varje varv', () => {
+  const big = (n, f) => Array.from({ length: n }, (_, i) => f(i))
+  const opt = { options: ['a', 'b', 'c', 'd'], correct: 0 }
+  const full = {
+    quiz: big(30, (i) => ({ id: 'q' + i, text: 'Q' + i, ...opt })),
+    music: big(30, (i) => ({ id: 'u' + i, text: 'U' + i, ...opt })),
+    emoji: big(30, (i) => ({ id: 'e' + i, emoji: '🎄' + i, ...opt })),
+    melodies: big(30, (i) => ({ id: 'm' + i, name: 'Låt ' + i, bpm: 100, notes: 'C4 D4' })),
+    melodyDecoys: [],
+    timeline: big(40, (i) => ({ id: 't' + i, year: 1900 + i, text: 'T' + i })),
+    estimate: big(30, (i) => ({ id: 'n' + i, text: 'N' + i + '?', answer: 5, min: 0, max: 10, unit: '' }))
+  }
+  const counts = (length) => {
+    const s = E.newGame({ code: 'ABCD', seed: 9, length })
+    E.join(s, 'p', 'x', '🎅', 0)
+    E.start(s, full, 0)
+    const c = (t) => s.deck.filter((q) => q.type === t).length
+    return { quiz: c('quiz'), music: c('music'), melody: c('melody'), timeline: c('timeline'), emoji: c('emoji'), estimate: c('estimate') }
+  }
+  assert.deepEqual(counts(8), { quiz: 1, music: 1, melody: 1, timeline: 3, emoji: 1, estimate: 1 })
+  assert.deepEqual(counts(16), { quiz: 2, music: 2, melody: 3, timeline: 6, emoji: 1, estimate: 2 })
+  assert.deepEqual(counts(24), { quiz: 3, music: 3, melody: 4, timeline: 9, emoji: 2, estimate: 3 })
+})

@@ -14,6 +14,7 @@ const AVATARS = ['🎅', '🤶', '🦌', '⛄', '🎄', '🎁', '🧦', '🍪', 
 const SYMBOLS = ['★', '●', '▲', '◆']
 const CATS = {
   quiz: { icon: '⚡', name: 'Snabbquiz', hint: 'Rätt svar ger klappar – ju snabbare, desto fler.' },
+  music: { icon: '🎤', name: 'Musikquiz', hint: 'Julmusik på svenska och sånt vi sjunger med i. Snabbast rätt får flest klappar.' },
   timeline: { icon: '⏳', name: 'Tidslinjen', hint: 'Lägg händelsen på rätt plats bland dina kort. Rätt placerat kort får du behålla.' },
   melody: { icon: '🎶', name: 'Gissa julmelodin', hint: 'Lyssna noga – vilken melodi är det?' },
   emoji: { icon: '🧩', name: 'Emoji-rebus', hint: 'Vilken jullåt, film eller tradition gömmer sig bakom figurerna?' },
@@ -316,7 +317,7 @@ function armedNow () {
 
 const RULES = `<details class="card"><summary>Så funkar Klappjakten</summary><ul>
   <li>En person skapar spelet och blir värd. Alla andra går med med koden eller QR-koden – var och en på sin egen mobil.</li>
-  <li><b>⚡ Snabbquiz, 🧩 emoji-rebus och 🎶 gissa julmelodin:</b> rätt svar ger 500–1 000 klappar beroende på hur snabb du är.</li>
+  <li><b>⚡ Snabbquiz, 🎤 musikquiz, 🧩 emoji-rebus och 🎶 gissa julmelodin:</b> rätt svar ger 500–1 000 klappar beroende på hur snabb du är.</li>
   <li><b>⏳ Tidslinjen:</b> lägg händelsen på rätt plats bland dina egna kort. Rätt placerat kort får du behålla – så det blir svårare för varje kort du vinner, men ger också mer.</li>
   <li><b>🎯 Närmast vinner:</b> gissa ett tal, närmast får flest klappar.</li>
   <li><b>🔥 Svit:</b> från tredje rätta svaret i rad får du bonus.</li>

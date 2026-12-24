@@ -10,6 +10,7 @@ Spela: https://nlintinor.github.io/julspel/
 Man samlar klappar (poäng) i blandade ronder:
 
 - **⚡ Snabbquiz** – fyra alternativ, snabbast rätt svar ger flest klappar.
+- **🎤 Musikquiz** – samma sak, men bara julmusik, mest svensk.
 - **⏳ Tidslinjen** – lägg en julhändelse på rätt plats bland dina egna kort. Rätt placerat kort får du behålla, så det blir svårare (och värt mer) för varje kort.
 - **🎶 Gissa julmelodin** – en klassisk julmelodi spelas upp, gissa vilken.
 - **🧩 Emoji-rebus** – vilken jullåt, film eller tradition är det?
