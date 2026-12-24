@@ -242,3 +242,8 @@ div.opt { cursor: default; }
 @keyframes pop { from { transform: scale(.85); opacity: 0; } to { transform: none; opacity: 1; } }
 .wobble { display: inline-block; animation: wobble 1.2s ease-in-out infinite; }
 @keyframes wobble { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
+
+.quip { font-style: italic; color: var(--gold); margin-top: .4rem; }
+.joke summary { cursor: pointer; font-weight: 700; }
+.joke p { margin-top: .5rem; }
+.li .nm .ttl { display: block; font-weight: 400; font-size: .75rem; color: var(--muted); }

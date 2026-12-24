@@ -8,6 +8,7 @@ import { Host } from './host.js'
 import { Room, makeCode, normalizeCode, pendingActions, acceptView } from './net.js'
 import * as A from './audio.js'
 import { esc, fmt, slotLabels, standings, estimateRows, pickLine, joinUrl, codeFromUrl } from './uilogic.js'
+import { RIGHT, WRONG, MISSED, JOKES, QUIPS, BOCK_TAUNTS, rankTitle } from './humor.js'
 
 const AVATARS = ['🎅', '🤶', '🦌', '⛄', '🎄', '🎁', '🧦', '🍪', '🕯️', '⭐', '🔔', '🧣', '🐐', '🦊', '🐧', '🧝']
 const SYMBOLS = ['★', '●', '▲', '◆']
@@ -18,9 +19,6 @@ const CATS = {
   emoji: { icon: '🧩', name: 'Emoji-rebus', hint: 'Vilken jullåt, film eller tradition gömmer sig bakom figurerna?' },
   estimate: { icon: '🎯', name: 'Närmast vinner', hint: 'Gissa talet. Den som kommer närmast får flest klappar.' }
 }
-const RIGHT = ['Mitt i klappen!', 'Tomten nickar gillande.', 'Blankt som en nyputsad julgranskula!', 'Rätt! Glöggen är serverad.', 'Rakt in på tomtens snälla lista.']
-const WRONG = ['Aj då – det blev en mjuk klapp.', 'Tomten skakar på skägget.', 'Fel paket under granen.', 'Det luktade bränd pepparkaka.', 'Grötfatet står orört i natt.']
-const MISSED = ['Du somnade visst framför brasan.', 'Tiden tog slut – tomten väntar inte.']
 const RESUME_MS = 3 * 60 * 60 * 1000
 const STALE_MS = 6000
 const SLOW_MS = 8000
@@ -409,7 +407,13 @@ function lobbyHtml (v) {
           </div>`
         : '<p class="center muted"><span class="wobble">🎅</span> Väntar på att värden startar spelet …</p>'
     }
+    ${jokeHtml(v.code + '|' + v.players.length)}
     ${RULES}`
+}
+
+function jokeHtml (key) {
+  const j = pickLine(JOKES, key)
+  return `<details class="card joke"><summary>🤡 Julskämt i väntan: ${esc(j.q)}</summary><p><b>${esc(j.a)}</b></p></details>`
 }
 
 function qHead (v, withTimer = true) {
@@ -426,7 +430,7 @@ function dblButton (p) {
 function introHtml (v, p) {
   const c = CATS[v.q.type]
   return `${qHead(v)}
-    <div class="card center pop"><div class="huge">${c.icon}</div><h2>${c.name}</h2><p class="muted">${c.hint}</p></div>
+    <div class="card center pop"><div class="huge">${c.icon}</div><h2>${c.name}</h2><p class="muted">${c.hint}</p><p class="quip">${esc(pickLine(QUIPS[v.q.type], v.code + ':' + v.qi))}</p></div>
     ${dblButton(p)}`
 }
 
@@ -499,15 +503,16 @@ function answerHtml (v, p, locked) {
     ${waiting}${foot}`
 }
 
-function standingsHtml (v, { limit = 5, deltas = null } = {}) {
+function standingsHtml (v, { limit = 5, deltas = null, titles = false } = {}) {
   const sorted = standings(v.players)
+  const lastRank = Math.max(...sorted.map((p) => p.rank))
   let rows = sorted.slice(0, limit)
   const mine = sorted.find((p) => p.id === me.pid)
   if (S.playing && mine && !rows.includes(mine)) rows = [...rows.slice(0, limit - 1), mine]
   return `<div class="list">${rows
     .map((p) => {
       const d = deltas?.[p.id]?.pts
-      return `<div class="li ${p.id === me.pid && S.playing ? 'me' : ''}"><span class="pos">${p.rank}</span><span>${esc(p.avatar)}</span><span class="nm">${esc(p.name)}${p.streak >= 3 ? ' 🔥' : ''}</span>
+      return `<div class="li ${p.id === me.pid && S.playing ? 'me' : ''}"><span class="pos">${p.rank}</span><span>${esc(p.avatar)}</span><span class="nm">${esc(p.name)}${p.streak >= 3 ? ' 🔥' : ''}${titles ? `<small class="ttl">${esc(rankTitle(p.rank, lastRank))}</small>` : ''}</span>
         ${deltas ? `<span class="delta ${d ? '' : 'zero'}">${d ? '+' + fmt(d) : '–'}</span>` : ''}<span class="sc">${fmt(p.score)}</span></div>`
     })
     .join('')}</div>`
@@ -565,7 +570,7 @@ function bockHtml (v) {
     <div class="card center pop"><div class="huge"><span class="wobble">🐐</span></div><h2>Julbocken är lös!</h2>`
   if (!iPick) {
     return `${head}<p><b>${esc(picker?.avatar)} ${esc(picker?.name)}</b> ligger sist och får stånga till sig en femtedel av klapparna från valfri spelare.</p>
-      <p class="muted">Håll i paketen …</p></div>
+      <p class="muted">${esc(pickLine(BOCK_TAUNTS, v.code + ':' + v.qi))}</p></div>
       <div class="card"><h3>Ställning</h3>${standingsHtml(v, { limit: 8 })}</div>`
   }
   const chosen = S.local.bock
@@ -597,9 +602,10 @@ function finalHtml (v) {
   const myLine = !mine ? '' : mine.rank === 1 ? 'Du vann! Tomten bugar. 👑' : mine === s.at(-1) && s.length > 2 ? 'Sist – men du får första tjing på julgodiset. 🍬' : `Du kom på plats ${mine.rank}.`
   return `<div class="center"><div class="huge">🏆</div><h2>${esc(a?.name)} vinner Klappjakten!</h2>${myLine ? `<p class="muted">${myLine}</p>` : ''}</div>
     <div class="podium">${pod(b, 'p2', '🥈')}${pod(a, 'p1', '🥇')}${pod(c, 'p3', '🥉')}</div>
-    <div class="card"><h3>Slutställning</h3>${standingsHtml(v, { limit: 99 })}</div>
+    <div class="card"><h3>Slutställning</h3>${standingsHtml(v, { limit: 99, titles: true })}</div>
     ${longest && longest.timeline.length > 1 ? `<div class="card center"><h3>⏳ Tidsresenären</h3><p><b>${esc(longest.avatar)} ${esc(longest.name)}</b> samlade längst tidslinje: ${longest.timeline.length} kort.</p></div>` : ''}
     ${S.role === 'host' ? '<button class="btn green" data-act="restart">Spela igen med samma gäng</button>' : '<p class="center muted">Värden kan starta en ny omgång.</p>'}
+    ${jokeHtml(v.code + '|final')}
     <p class="center huge">🎄</p><p class="center">God jul!</p>`
 }
 

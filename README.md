@@ -39,6 +39,7 @@ Namn och svar går alltså över en öppen meddelandeserver – använd smeknamn
 | `js/data.js` | Frågor, tidslinjekort och melodier |
 | `js/melody.js`, `js/audio.js` | Melodier som text, uppspelning med Web Audio |
 | `js/app.js`, `js/uilogic.js` | Gränssnittet |
+| `js/humor.js` | Repliker, julskämt och hederstitlar |
 | `src/` | HTML-mall och stilmall |
 
 Melodierna är äldre julsånger vars upphovsrätt har gått ut, och spelas som
