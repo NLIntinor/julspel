@@ -1,0 +1,16 @@
+{
+  "name": "klappjakten",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/",
+    "build": "node build.mjs",
+    "e2e": "node build.mjs && node e2e/play.mjs && node e2e/play.mjs e2e/shots-tv tv"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
+    "qrcode-generator": "^2.0.4"
+  }
+}
