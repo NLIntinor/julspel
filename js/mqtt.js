@@ -101,6 +101,7 @@ const KEEPALIVE_S = 45
 const PING_MS = 15000
 const RETRY_MS = 1500
 const PROBE_MS = 3000
+const CONNECT_MS = 10000
 
 export class MqttClient {
   constructor ({ url, clientId, username, password, onMessage, onStatus, WebSocketImpl, timers }) {
@@ -124,39 +125,62 @@ export class MqttClient {
     this.pingTimer = null
     this.retryTimer = null
     this.unanswered = 0
+    this.tries = 0
+    this.stage = 'nere'
+    this.lastError = ''
     this._connect()
+  }
+
+  /** Läget just nu, för felsökningsrutan. */
+  diag () {
+    return { up: this.up, tries: this.tries, stage: this.stage, lastError: this.lastError }
   }
 
   _connect () {
     if (this.closed) return
     const parser = new Parser()
     let ws
+    this.tries += 1
     try {
       ws = new this.WS(this.url, ['mqtt'])
-    } catch {
+    } catch (e) {
+      this.stage = 'nere'
+      this.lastError = 'kunde inte skapas: ' + (e?.message ?? e)
       this._retryLater()
       return
     }
     this.ws = ws
+    this.stage = 'ansluter'
     ws.binaryType = 'arraybuffer'
-    ws.onopen = () => this._raw(encodeConnect(this.clientId, KEEPALIVE_S, this.auth))
+    ws.onopen = () => {
+      this.stage = 'öppen, väntar på svar'
+      this._raw(encodeConnect(this.clientId, KEEPALIVE_S, this.auth))
+    }
+    // En spärrad port kan låta anslutningen hänga i minuter utan fel.
+    this.timers.setTimeout(() => {
+      if (ws === this.ws && !this.up) this._drop('inget svar inom ' + CONNECT_MS / 1000 + ' s')
+    }, CONNECT_MS)
     ws.onmessage = (ev) => {
       if (ws !== this.ws || !(ev.data instanceof ArrayBuffer)) return
       for (const pkt of parser.push(new Uint8Array(ev.data))) this._handle(pkt)
     }
     ws.onerror = () => {}
-    ws.onclose = () => {
-      if (ws === this.ws) this._down()
+    ws.onclose = (ev) => {
+      if (ws !== this.ws) return
+      const when = this.up ? 'efter att ha varit uppe' : this.stage === 'ansluter' ? 'innan anslutningen öppnades' : 'innan servern svarade'
+      this._down(`stängd (kod ${ev?.code ?? 'okänd'}) ${when}`)
     }
   }
 
   _handle (pkt) {
     if (pkt.type === 2) {
       if (pkt.body[1] !== 0) {
-        this._drop()
+        this._drop(`servern nekade inloggningen (kod ${pkt.body[1]})`)
         return
       }
       this.up = true
+      this.stage = 'uppe'
+      this.lastError = ''
       this.unanswered = 0
       for (const t of this.topics) this._sub(t)
       this.pingTimer = this.timers.setInterval(() => this._ping(), PING_MS)
@@ -171,7 +195,7 @@ export class MqttClient {
 
   _ping () {
     if (this.unanswered > 0) {
-      this._drop()
+      this._drop('servern slutade svara')
       return
     }
     this.unanswered += 1
@@ -188,12 +212,12 @@ export class MqttClient {
     this.unanswered += 1
     this._raw(PINGREQ)
     this.timers.setTimeout(() => {
-      if (ws === this.ws && this.unanswered > 0) this._drop()
+      if (ws === this.ws && this.unanswered > 0) this._drop('servern slutade svara')
     }, PROBE_MS)
   }
 
   /** Stänger en anslutning som inte längre går att lita på och försöker igen. */
-  _drop () {
+  _drop (reason) {
     const ws = this.ws
     if (ws) {
       ws.onclose = null
@@ -203,11 +227,13 @@ export class MqttClient {
         // Redan stängd.
       }
     }
-    this._down()
+    this._down(reason)
   }
 
-  _down () {
+  _down (reason) {
     this.ws = null
+    this.stage = 'nere'
+    if (reason) this.lastError = reason
     if (this.pingTimer !== null) this.timers.clearInterval(this.pingTimer)
     this.pingTimer = null
     const wasUp = this.up

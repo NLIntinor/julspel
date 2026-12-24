@@ -52,6 +52,7 @@ const store = {
 const $app = document.getElementById('app')
 const $top = document.getElementById('top')
 const $banner = document.getElementById('banner')
+const $diag = document.getElementById('diag')
 const $snow = document.getElementById('snow')
 
 const me = Object.assign({ pid: '', name: '', avatar: '' }, store.get('kj.me'))
@@ -66,6 +67,7 @@ function fresh () {
 let S = fresh()
 let homeError = ''
 let shareNote = ''
+let showDiag = false
 
 // ---------- Anslutning ----------
 
@@ -201,13 +203,14 @@ function renderTop () {
   $top.hidden = !S.role
   if (!S.role) {
     $banner.hidden = true
+    $diag.hidden = true
     return
   }
   const p = mePlayer()
   setHtml(
     $top,
     `<span class="brand">🎁</span><span class="code" title="Rumskod">${esc(S.code)}</span>
-     <span class="dot ${S.room?.connected ? '' : 'off'}" title="${S.room?.connected ? 'Ansluten' : 'Ingen kontakt'}"></span>
+     <button class="dotbtn" data-act="diag" aria-label="Visa anslutningen (${S.room?.connected ? 'ansluten' : 'ingen kontakt'})"><span class="dot ${S.room?.connected ? '' : 'off'}"></span></button>
      <span class="spacer"></span>
      ${p ? `<span class="score">${fmt(p.score)} 🎁</span>` : ''}
      <button data-act="mute" aria-label="${A.isMuted() ? 'Slå på ljud' : 'Stäng av ljud'}">${A.isMuted() ? '🔇' : '🔊'}</button>
@@ -220,7 +223,26 @@ function renderTop () {
     msg = 'Tappat kontakten med värden – väntar på att den kommer tillbaka …'
   }
   $banner.hidden = !msg
-  setHtml($banner, esc(msg))
+  setHtml($banner, msg ? `<button data-act="diag">${esc(msg)} <u>Visa detaljer</u></button>` : '')
+  $diag.hidden = !showDiag
+  if (showDiag) setHtml($diag, diagHtml())
+}
+
+/** Felsökningsruta: vilka meddelandeservrar den här enheten når. */
+function diagHtml () {
+  const rows = (S.room?.diag() ?? [])
+    .map((d) => `<div class="li"><span>${d.up ? '✅' : '❌'}</span><span class="nm">${esc(d.server)}</span><span class="small">${esc(d.stage)} · försök ${d.tries}</span></div>
+      ${d.lastError ? `<p class="small muted">${esc(d.lastError)}</p>` : ''}`)
+    .join('')
+  const ago = S.lastViewAt ? Math.round((performance.now() - S.lastViewAt) / 1000) + ' s sedan' : 'aldrig'
+  return `<div class="card"><h3>Anslutning</h3>
+    <p class="small">Spelet behöver nå minst en av servrarna nedan.</p>
+    <div class="list">${rows}</div>
+    <p class="small muted">${S.role === 'host' ? 'Du är värd.' : 'Senaste besked från värden: ' + ago + '.'}
+      Webbläsaren uppger att enheten är ${navigator.onLine ? 'uppkopplad' : 'utan nät'}.
+      ${esc(document.getElementById('foot').textContent)}</p>
+    <p class="small muted">${esc(navigator.userAgent)}</p>
+    <button class="btn ghost sm" data-act="diag">Stäng</button></div>`
 }
 
 function screen () {
@@ -685,6 +707,10 @@ const actions = {
     if (confirm(warn)) leave()
   },
   'leave-now': leave,
+  diag () {
+    showDiag = !showDiag
+    render()
+  },
   async share () {
     const url = joinUrl(location.href, S.code)
     try {
@@ -759,7 +785,10 @@ setInterval(() => {
   if (!S.role) return
   // Tidsstyrda lägen (långsam anslutning, tappad kontakt) kräver omritning.
   if (!S.view || !mePlayer() || S.role === 'client') render()
-  else update()
+  else {
+    renderTop()
+    update()
+  }
 }, 250);
 
 (function resume () {

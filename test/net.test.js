@@ -235,3 +235,12 @@ test('mäklare med inloggning får sina uppgifter vidare till klienten', () => {
   assert.ok(room)
   assert.deepEqual(seen.map((o) => [o.url, o.username, o.password]), [['wss://a', undefined, undefined], ['wss://b', 'u', 'p']])
 })
+
+test('diagnos: rummet listar läget för varje mäklare med värdnamn och port', () => {
+  const make = (o) => ({ subscribe () {}, publish: () => false, close () {}, probe () {}, diag: () => ({ up: o.url === 'wss://a.example:8084/mqtt', tries: 2, stage: 'x', lastError: '' }) })
+  const room = new Room({ code: 'ABCD', role: 'client', brokers: ['wss://a.example:8084/mqtt', { url: 'wss://b.example/', username: 'u', password: 'p' }], makeClient: make, onMessage () {} })
+  assert.deepEqual(room.diag(), [
+    { server: 'a.example:8084', up: true, tries: 2, stage: 'x', lastError: '' },
+    { server: 'b.example:443', up: false, tries: 2, stage: 'x', lastError: '' }
+  ])
+})

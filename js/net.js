@@ -42,8 +42,11 @@ export class Room {
     this.onStatus = onStatus ?? (() => {})
     const create = makeClient ?? ((opts) => new MqttClient(opts))
     const up = new Set()
+    this.servers = []
     this.clients = brokers.map((broker) => {
       const { url, username, password } = typeof broker === 'string' ? { url: broker } : broker
+      const u = new URL(url)
+      this.servers.push(u.hostname + ':' + (u.port || '443'))
       const c = create({
         url,
         username,
@@ -79,6 +82,11 @@ export class Room {
     let sent = false
     for (const c of this.clients) sent = c.publish(this.outTopic, payload) || sent
     return sent
+  }
+
+  /** Läget per mäklare, för felsökningsrutan. */
+  diag () {
+    return this.clients.map((c, i) => ({ server: this.servers[i], ...c.diag() }))
   }
 
   probe () {

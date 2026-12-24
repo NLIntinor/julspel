@@ -313,3 +313,58 @@ test('klienten loggar in med angivna uppgifter', () => {
   assert.equal(sent[9], 0xc2)
   assert.ok(new TextDecoder().decode(sent).endsWith('hemligt'))
 })
+
+test('diagnos: klienten berättar hur långt anslutningen kommit och varför den föll', () => {
+  const { c, sock, timers } = client()
+  assert.deepEqual(c.diag(), { up: false, tries: 1, stage: 'ansluter', lastError: '' })
+  sock().open()
+  assert.equal(c.diag().stage, 'öppen, väntar på svar')
+  sock().recv(CONNACK)
+  assert.deepEqual(c.diag(), { up: true, tries: 1, stage: 'uppe', lastError: '' })
+  sock().readyState = 3
+  sock().onclose({ code: 1006 })
+  assert.deepEqual(c.diag(), { up: false, tries: 1, stage: 'nere', lastError: 'stängd (kod 1006) efter att ha varit uppe' })
+  timers.flush()
+  assert.equal(c.diag().tries, 2)
+  sock().onclose({ code: 1015 })
+  assert.equal(c.diag().lastError, 'stängd (kod 1015) innan anslutningen öppnades')
+  timers.flush()
+  sock().open()
+  sock().onclose({ code: 1000 })
+  assert.equal(c.diag().lastError, 'stängd (kod 1000) innan servern svarade')
+  timers.flush()
+  sock().open()
+  sock().recv(bytes(0x20, 2, 0, 5))
+  assert.equal(c.diag().lastError, 'servern nekade inloggningen (kod 5)')
+})
+
+test('diagnos: fel när WebSocket inte går att skapa sparas', () => {
+  const timers = fakeTimers()
+  class Throwing {
+    constructor () {
+      throw new Error('blockerad av webbläsaren')
+    }
+  }
+  const c = new M.MqttClient({ url: 'wss://x', clientId: 'a', WebSocketImpl: Throwing, timers, onMessage () {}, onStatus () {} })
+  assert.equal(c.diag().lastError, 'kunde inte skapas: blockerad av webbläsaren')
+  assert.equal(c.diag().stage, 'nere')
+})
+
+test('en anslutning som hänger utan svar ges upp och görs om', () => {
+  const { c, sock, timers, status } = client()
+  sock().open() // öppen, men servern svarar aldrig på CONNECT
+  timers.flush()
+  assert.equal(c.diag().lastError, 'inget svar inom 10 s')
+  assert.deepEqual(status, [])
+  timers.flush()
+  assert.equal(FakeSocket.all.length, 2)
+})
+
+test('en anslutning som kommit upp rörs inte av väntetiden', () => {
+  const { sock, timers, status } = client()
+  sock().open()
+  sock().recv(CONNACK)
+  timers.flush()
+  assert.deepEqual(status, [true])
+  assert.equal(FakeSocket.all.length, 1)
+})
