@@ -300,3 +300,16 @@ test('probe: nere eller stängd klient gör ingenting', () => {
   timers.flush()
   assert.equal(FakeSocket.all.length, 1)
 })
+
+test('CONNECT med användarnamn och lösenord sätter flaggorna och lägger dem sist', () => {
+  const p = M.encodeConnect('abc', 30, { username: 'u', password: 'pw' })
+  assert.deepEqual([...p], [0x10, 22, 0, 4, ...str('MQTT'), 4, 0xc2, 0, 30, 0, 3, ...str('abc'), 0, 1, ...str('u'), 0, 2, ...str('pw')])
+})
+
+test('klienten loggar in med angivna uppgifter', () => {
+  const { sock } = client({ username: 'public', password: 'hemligt' })
+  sock().open()
+  const sent = sock().sent[0]
+  assert.equal(sent[9], 0xc2)
+  assert.ok(new TextDecoder().decode(sent).endsWith('hemligt'))
+})

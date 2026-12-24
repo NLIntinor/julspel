@@ -35,9 +35,12 @@ function packet (header, ...parts) {
   return out
 }
 
-export function encodeConnect (clientId, keepAlive) {
-  // Protokollnamn, nivå 4, flaggor: clean session.
-  return packet(0x10, field('MQTT'), Uint8Array.of(4, 2, keepAlive >> 8, keepAlive & 0xff), field(clientId))
+export function encodeConnect (clientId, keepAlive, { username, password } = {}) {
+  // Protokollnamn, nivå 4, flaggor: clean session (+ användare och lösenord).
+  const auth = username !== undefined
+  const head = Uint8Array.of(4, auth ? 0xc2 : 0x02, keepAlive >> 8, keepAlive & 0xff)
+  const creds = auth ? [field(username), field(password ?? '')] : []
+  return packet(0x10, field('MQTT'), head, field(clientId), ...creds)
 }
 
 export function encodeSubscribe (packetId, topic) {
@@ -100,8 +103,9 @@ const RETRY_MS = 1500
 const PROBE_MS = 3000
 
 export class MqttClient {
-  constructor ({ url, clientId, onMessage, onStatus, WebSocketImpl, timers }) {
+  constructor ({ url, clientId, username, password, onMessage, onStatus, WebSocketImpl, timers }) {
     this.url = url
+    this.auth = { username, password }
     this.clientId = clientId
     this.onMessage = onMessage ?? (() => {})
     this.onStatus = onStatus ?? (() => {})
@@ -135,7 +139,7 @@ export class MqttClient {
     }
     this.ws = ws
     ws.binaryType = 'arraybuffer'
-    ws.onopen = () => this._raw(encodeConnect(this.clientId, KEEPALIVE_S))
+    ws.onopen = () => this._raw(encodeConnect(this.clientId, KEEPALIVE_S, this.auth))
     ws.onmessage = (ev) => {
       if (ws !== this.ws || !(ev.data instanceof ArrayBuffer)) return
       for (const pkt of parser.push(new Uint8Array(ev.data))) this._handle(pkt)

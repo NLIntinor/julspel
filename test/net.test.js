@@ -216,3 +216,22 @@ test('probe skickas vidare till alla underliggande klienter', () => {
   room.probe()
   assert.equal(n, 2)
 })
+
+test('minst en mäklare går på standardporten 443, för nät som spärrar andra portar', async () => {
+  const { BROKERS } = await import('../js/net.js')
+  const urls = BROKERS.map((b) => new URL(typeof b === 'string' ? b : b.url))
+  assert.ok(urls.every((u) => u.protocol === 'wss:'))
+  assert.ok(urls.some((u) => u.port === ''), 'ingen mäklare på port 443')
+  assert.ok(urls.some((u) => u.port !== ''), 'behåll även de andra')
+})
+
+test('mäklare med inloggning får sina uppgifter vidare till klienten', () => {
+  const seen = []
+  const make = (o) => {
+    seen.push(o)
+    return { subscribe () {}, publish: () => false, close () {}, probe () {} }
+  }
+  const room = new Room({ code: 'ABCD', role: 'client', brokers: ['wss://a', { url: 'wss://b', username: 'u', password: 'p' }], makeClient: make, onMessage () {} })
+  assert.ok(room)
+  assert.deepEqual(seen.map((o) => [o.url, o.username, o.password]), [['wss://a', undefined, undefined], ['wss://b', 'u', 'p']])
+})

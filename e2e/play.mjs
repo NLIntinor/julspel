@@ -15,12 +15,18 @@ const server = createServer((req, res) => {
 // Med BASE_URL testas en publicerad sida i stället för den lokala.
 const base = process.env.BASE_URL ?? `http://localhost:${server.address().port}/`
 
-const browser = await chromium.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', args: ['--autoplay-policy=no-user-gesture-required'] })
+// BLOCK=1 efterliknar ett nät som spärrar mäklarna på ovanliga portar.
+const args = ['--autoplay-policy=no-user-gesture-required']
+if (process.env.BLOCK) args.push('--host-resolver-rules=MAP broker.emqx.io 127.0.0.1, MAP broker.hivemq.com 127.0.0.1')
+const browser = await chromium.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', args })
 const errors = []
 async function open (name, url, viewport = { width: 390, height: 780 }) {
   const ctx = await browser.newContext({ viewport, deviceScaleFactor: tv && viewport.width > 500 ? 1 : 2, locale: 'sv-SE' })
   const page = await ctx.newPage()
-  page.on('console', (m) => m.type() === 'error' && errors.push(`${name}: ${m.text()}`))
+  page.on('console', (m) => {
+    const expected = process.env.BLOCK && /broker\.(emqx\.io|hivemq\.com)/.test(m.text())
+    if (m.type() === 'error' && !expected) errors.push(`${name}: ${m.text()}`)
+  })
   page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`))
   page.on('dialog', (d) => d.accept())
   await page.goto(url)

@@ -26,7 +26,9 @@ Värden kan spela med själv eller visa spelet på storbild (tv eller dator).
 Spelet är en enda fristående sida, `docs/index.html`, som GitHub Pages serverar.
 Det finns ingen egen server: värdens webbläsare håller spelets tillstånd och
 mobilerna pratar med den via publika MQTT-mäklare över WebSocket
-(broker.emqx.io och broker.hivemq.com, båda används samtidigt).
+(broker.emqx.io, broker.hivemq.com och public.cloud.shiftr.io, alla används
+samtidigt). Den sista går på port 443 och fungerar även på nät som spärrar
+ovanliga portar; `BLOCK=1 node e2e/play.mjs` provar just det fallet.
 Namn och svar går alltså över en öppen meddelandeserver – använd smeknamn.
 
 | Fil | Innehåll |

@@ -4,7 +4,13 @@
 
 import { MqttClient } from './mqtt.js'
 
-export const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt']
+// Den sista går på standardporten 443 och når fram även på nät som spärrar
+// ovanliga portar. Dess inloggning är publik och ingen hemlighet.
+export const BROKERS = [
+  'wss://broker.emqx.io:8084/mqtt',
+  'wss://broker.hivemq.com:8884/mqtt',
+  { url: 'wss://public.cloud.shiftr.io/', username: 'public', password: 'public' }
+]
 
 /** Utan I, O, 0 och 1 som är lätta att blanda ihop när man läser högt. */
 export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -36,9 +42,12 @@ export class Room {
     this.onStatus = onStatus ?? (() => {})
     const create = makeClient ?? ((opts) => new MqttClient(opts))
     const up = new Set()
-    this.clients = brokers.map((url) => {
+    this.clients = brokers.map((broker) => {
+      const { url, username, password } = typeof broker === 'string' ? { url: broker } : broker
       const c = create({
         url,
+        username,
+        password,
         clientId: randomId(),
         onMessage: (topic, payload) => {
           if (topic !== inTopic) return
