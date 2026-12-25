@@ -37,44 +37,80 @@ export class Room {
     const base = `klappjakten/v1/${code}/`
     // 's' = vyer från värden, 'a' = handlingar från spelarna.
     this.outTopic = base + (role === 'host' ? 's' : 'a')
-    const inTopic = base + (role === 'host' ? 'a' : 's')
+    this.inTopic = base + (role === 'host' ? 'a' : 's')
     this.connected = false
+    this.onMessage = onMessage
     this.onStatus = onStatus ?? (() => {})
-    const create = makeClient ?? ((opts) => new MqttClient(opts))
-    const up = new Set()
-    this.servers = []
-    this.clients = brokers.map((broker) => {
-      const { url, username, password } = typeof broker === 'string' ? { url: broker } : broker
+    this.create = makeClient ?? ((opts) => new MqttClient(opts))
+    this.brokers = brokers.map((broker) => (typeof broker === 'string' ? { url: broker } : broker))
+    this.servers = this.brokers.map(({ url }) => {
       const u = new URL(url)
-      this.servers.push(u.hostname + ':' + (u.port || '443'))
-      const c = create({
+      return u.hostname + ':' + (u.port || '443')
+    })
+    this.clients = []
+    this.paused = false
+    this.closed = false
+    this._open()
+  }
+
+  _open () {
+    const up = new Set()
+    // Besked från anslutningar som stängts av pause() ska inte räknas.
+    const clients = []
+    const live = () => this.clients === clients
+    for (const { url, username, password } of this.brokers) {
+      const c = this.create({
         url,
         username,
         password,
         clientId: randomId(),
         onMessage: (topic, payload) => {
-          if (topic !== inTopic) return
+          if (!live() || topic !== this.inTopic) return
           let msg
           try {
             msg = JSON.parse(payload)
           } catch {
             return
           }
-          if (msg && typeof msg === 'object' && !Array.isArray(msg)) onMessage(msg)
+          if (msg && typeof msg === 'object' && !Array.isArray(msg)) this.onMessage(msg)
         },
         onStatus: (isUp) => {
+          if (!live()) return
           if (isUp) up.add(url)
           else up.delete(url)
-          const now = up.size > 0
-          if (now !== this.connected) {
-            this.connected = now
-            this.onStatus(now)
-          }
+          this._setConnected(up.size > 0)
         }
       })
-      c.subscribe(inTopic)
-      return c
-    })
+      c.subscribe(this.inTopic)
+      clients.push(c)
+    }
+    this.clients = clients
+  }
+
+  _setConnected (now) {
+    if (now === this.connected) return
+    this.connected = now
+    this.onStatus(now)
+  }
+
+  _shut () {
+    const old = this.clients
+    this.clients = []
+    for (const c of old) c.close()
+    this._setConnected(false)
+  }
+
+  /** Kopplar ner helt, t.ex. när fliken göms, tills resume() anropas. */
+  pause () {
+    if (this.paused || this.closed) return
+    this.paused = true
+    this._shut()
+  }
+
+  resume () {
+    if (!this.paused || this.closed) return
+    this.paused = false
+    this._open()
   }
 
   send (obj) {
@@ -94,7 +130,8 @@ export class Room {
   }
 
   close () {
-    for (const c of this.clients) c.close()
+    this.closed = true
+    this._shut()
   }
 }
 

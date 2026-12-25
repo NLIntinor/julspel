@@ -244,3 +244,54 @@ test('diagnos: rummet listar läget för varje mäklare med värdnamn och port',
     { server: 'b.example:443', up: false, tries: 2, stage: 'x', lastError: '' }
   ])
 })
+
+test('pause stänger alla anslutningar och resume öppnar nya som fungerar', () => {
+  const { net, host, cli, hostGot, cliGot } = pair()
+  const status = []
+  cli.onStatus = (s) => status.push(s)
+  for (const c of net.clients) c.setUp(true)
+  const before = net.clients.length
+  const old = cli.clients.slice()
+
+  cli.pause()
+  assert.ok(old.every((c) => c.closed))
+  assert.equal(cli.connected, false)
+  assert.deepEqual(status, [true, false])
+  assert.equal(cli.send({ t: 'ping', pid: 'p1' }), false)
+  assert.equal(hostGot.length, 0)
+  cli.pause()
+  assert.deepEqual(status, [true, false], 'andra pausen gör ingenting')
+
+  cli.resume()
+  assert.equal(net.clients.length, before + 2)
+  cli.resume()
+  assert.equal(net.clients.length, before + 2, 'andra resume öppnar inget nytt')
+  for (const c of cli.clients) c.setUp(true)
+  assert.deepEqual(status, [true, false, true])
+  assert.equal(cli.send({ t: 'ping', pid: 'p1' }), true)
+  assert.ok(hostGot.length >= 1)
+  host.send({ v: 1, code: 'ABCD' })
+  assert.ok(cliGot.length >= 1)
+})
+
+test('besked från en anslutning som stängts av pause räknas inte', () => {
+  const { net, cli } = pair(['wss://a'])
+  const old = cli.clients[0]
+  net.clients.forEach((c) => c.setUp(true))
+  cli.pause()
+  old.onStatus(true)
+  assert.equal(cli.connected, false)
+  old.onMessage('klappjakten/v1/ABCD/s', '{"v":9}')
+  cli.resume()
+  assert.equal(cli.connected, false)
+})
+
+test('resume utan pause och pause efter close gör ingenting', () => {
+  const { net, cli } = pair(['wss://a'])
+  const n = net.clients.length
+  cli.resume()
+  assert.equal(net.clients.length, n)
+  cli.close()
+  cli.resume()
+  assert.equal(net.clients.length, n, 'ett stängt rum öppnas inte igen')
+})

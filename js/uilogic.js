@@ -2,6 +2,7 @@
 // kunna testas.
 
 import { normalizeCode } from './net.js'
+import { FINAL_HEARTBEAT_MS } from './host.js'
 
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
 
@@ -56,4 +57,23 @@ export function joinUrl (href, code) {
 
 export function codeFromUrl (href) {
   return normalizeCode(new URL(href).searchParams.get('r'))
+}
+
+/** Närvaro-ping behövs bara medan det finns något att svara på. */
+export function shouldPing ({ playing, phase }) {
+  return !!playing && phase !== 'final'
+}
+
+/**
+ * Ska skärmen hållas tänd? Inte på slutskärmen, utom i tv-läget där värdens
+ * skärm är allas resultattavla.
+ */
+export function wantsWakeLock ({ role, playing, visible, phase }) {
+  if (!role || !visible) return false
+  return phase !== 'final' || (role === 'host' && !playing)
+}
+
+/** Hur länge värden får vara tyst innan spelaren varnas. */
+export function staleAfter (phase) {
+  return phase === 'final' ? 2 * FINAL_HEARTBEAT_MS + 2000 : 6000
 }

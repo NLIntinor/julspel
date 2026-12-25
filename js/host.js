@@ -5,6 +5,8 @@
 import * as E from './engine.js'
 
 export const HEARTBEAT_MS = 1500
+/** På slutskärmen händer inget, så där räcker ett glesare hjärtslag. */
+export const FINAL_HEARTBEAT_MS = 5000
 
 export class Host {
   constructor ({ state, content, room, now = () => Date.now(), save = () => {}, onView = () => {} }) {
@@ -36,7 +38,8 @@ export class Host {
 
   tickOnce () {
     const now = this.now()
-    if (E.tick(this.state, now) || now - this.lastSent >= HEARTBEAT_MS) this.broadcast()
+    const beat = this.state.phase === 'final' ? FINAL_HEARTBEAT_MS : HEARTBEAT_MS
+    if (E.tick(this.state, now) || now - this.lastSent >= beat) this.broadcast()
   }
 
   broadcast () {

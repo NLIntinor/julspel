@@ -138,9 +138,22 @@ await shot(guests[1], '91-final-gäst')
 // Värden laddar om sidan mitt i: läget ska finnas kvar.
 await host.reload()
 await host.waitForSelector('.podium', { timeout: 10000 }).catch(() => errors.push('Värden tappade spelet vid omladdning'))
+// En gäst lägger undan mobilen: sidan ska koppla ner, och hitta tillbaka
+// till samma gäng när den visas igen efter att värden startat om.
+const setVisibility = (page, state) => page.evaluate((st) => {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => st })
+  document.dispatchEvent(new Event('visibilitychange'))
+}, state)
+await setVisibility(guests[1], 'hidden')
+await guests[1].waitForSelector('.dot.off', { timeout: 5000 }).catch(() => errors.push('Gästen kopplade inte ner när fliken gömdes'))
 await host.click('[data-act=restart]')
 // Servrarna kan vara sega på att släppa in värden igen efter omladdningen.
 await guests[0].waitForSelector('.roomcode', { timeout: 25000 }).catch(() => errors.push('Gästen kom inte tillbaka till lobbyn vid omstart'))
+if (await guests[1].$('.roomcode')) errors.push('Den gömda gästen fick besked trots nedkoppling')
+await setVisibility(guests[1], 'visible')
+await guests[1].waitForSelector('.roomcode', { timeout: 25000 }).catch(() => errors.push('Den gömda gästen kom inte tillbaka till lobbyn'))
+await host.waitForFunction(() => document.querySelectorAll('.chip').length >= 2 && !document.querySelector('.chip.away'), null, { timeout: 15000 }).catch(() => errors.push('Värden ser inte hela gänget som närvarande efter omstart'))
+await shot(host, '92-omstart-värd')
 
 console.log('skärmar:', [...seen].join(', '))
 console.log(errors.length ? 'FEL:\n' + errors.join('\n') : 'Inga fel')

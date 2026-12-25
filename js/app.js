@@ -7,7 +7,7 @@ import { CONTENT } from './data.js'
 import { Host } from './host.js'
 import { Room, makeCode, normalizeCode, pendingActions, acceptView } from './net.js'
 import * as A from './audio.js'
-import { esc, fmt, slotLabels, standings, estimateRows, pickLine, joinUrl, codeFromUrl } from './uilogic.js'
+import { esc, fmt, slotLabels, standings, estimateRows, pickLine, joinUrl, codeFromUrl, shouldPing, wantsWakeLock, staleAfter } from './uilogic.js'
 import { RIGHT, WRONG, MISSED, JOKES, QUIPS, BOCK_TAUNTS, rankTitle } from './humor.js'
 
 const AVATARS = ['🎅', '🤶', '🦌', '⛄', '🎄', '🎁', '🧦', '🍪', '🕯️', '⭐', '🔔', '🧣', '🐐', '🦊', '🐧', '🧝']
@@ -21,7 +21,6 @@ const CATS = {
   estimate: { icon: '🎯', name: 'Närmast vinner', hint: 'Gissa talet. Den som kommer närmast får flest klappar.' }
 }
 const RESUME_MS = 3 * 60 * 60 * 1000
-const STALE_MS = 6000
 const SLOW_MS = 8000
 
 const store = {
@@ -94,17 +93,18 @@ function enter (role, code, { playing = true, state = null } = {}) {
       onMessage: (v) => {
         if (acceptView(S.view, v, code) && Array.isArray(v.players)) setView(v)
       },
-      onStatus: () => {
+      onStatus: (up) => {
         pump()
+        if (up) ping()
         render()
       }
     })
   }
   S.timers.push(setInterval(pump, 800))
-  S.timers.push(setInterval(() => S.playing && send({ t: 'ping', pid: me.pid }), 4000))
+  S.timers.push(setInterval(ping, 4000))
   history.replaceState(null, '', joinUrl(location.href, code))
   render()
-  wakeLock()
+  syncWakeLock()
 }
 
 function leave () {
@@ -117,11 +117,17 @@ function leave () {
   history.replaceState(null, '', u)
   setSnow(false)
   render()
+  syncWakeLock()
 }
 
 function send (action) {
   if (S.role === 'host') S.host.receive(action)
   else S.room?.send(action)
+}
+
+/** Talar om för värden att spelaren är kvar. Behövs inte på slutskärmen. */
+function ping () {
+  if (S.role && shouldPing({ playing: S.playing, phase: S.view?.phase })) send({ t: 'ping', pid: me.pid })
 }
 
 /** Skickar om allt som värden ännu inte bekräftat. */
@@ -149,6 +155,9 @@ function transition (v) {
   A.stopMelody()
   S.est = null
   setSnow(v.phase === 'final')
+  // Efter slutskärmen har ingen pingat på ett tag: anmäl närvaro direkt.
+  ping()
+  syncWakeLock()
   if (v.phase === 'intro' && v.qi === 0) A.sfx('start')
   else if (v.phase === 'answer' && v.q?.type === 'melody' && S.role === 'host') A.playMelody(v.q, { loops: 3, onEnd: update })
   else if (v.phase === 'reveal') {
@@ -164,14 +173,32 @@ function mePlayer () {
 }
 
 let lock = null
-async function wakeLock () {
+let lockBusy = false
+/** Håller skärmen tänd under spel och släpper den när det inte behövs. */
+async function syncWakeLock () {
+  if (lockBusy) return
+  lockBusy = true
   try {
-    if (S.role && document.visibilityState === 'visible' && !lock) {
-      lock = await navigator.wakeLock?.request('screen')
-      lock?.addEventListener('release', () => (lock = null))
+    for (;;) {
+      const want = wantsWakeLock({ role: S.role, playing: S.playing, visible: document.visibilityState === 'visible', phase: S.view?.phase })
+      if (want === !!lock) break
+      if (want) {
+        const got = await navigator.wakeLock?.request('screen')
+        if (!got) break
+        got.addEventListener('release', () => {
+          if (lock === got) lock = null
+        })
+        lock = got
+      } else {
+        const old = lock
+        lock = null
+        await old.release()
+      }
     }
   } catch {
     // Stöds inte överallt; skärmen får då släckas som vanligt.
+  } finally {
+    lockBusy = false
   }
 }
 
@@ -218,7 +245,7 @@ function renderTop () {
   let msg = ''
   if (!S.room?.connected && performance.now() - S.startedAt > 3000) {
     msg = S.role === 'host' ? 'Ingen kontakt med servern – spelarna ser inga ändringar just nu.' : 'Ingen kontakt med servern – försöker igen …'
-  } else if (S.role === 'client' && S.view && performance.now() - S.lastViewAt > STALE_MS) {
+  } else if (S.role === 'client' && S.view && performance.now() - S.lastViewAt > staleAfter(S.view.phase)) {
     msg = 'Tappat kontakten med värden – väntar på att den kommer tillbaka …'
   }
   $banner.hidden = !msg
@@ -764,10 +791,20 @@ document.addEventListener('keydown', (ev) => {
 })
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible') return
-  wakeLock()
+  if (document.visibilityState !== 'visible') {
+    // Värden är spelets server och måste vara kvar; spelare kopplar ner för
+    // att inte dra ström i bakgrunden.
+    if (S.role === 'client') S.room?.pause()
+    return
+  }
+  if (S.room?.paused) {
+    S.startedAt = performance.now()
+    S.room.resume()
+  }
+  syncWakeLock()
   S.room?.probe()
   pump()
+  ping()
   render()
 })
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Host, HEARTBEAT_MS } from '../js/host.js'
+import { Host, HEARTBEAT_MS, FINAL_HEARTBEAT_MS } from '../js/host.js'
 import * as E from '../js/engine.js'
 import { CONTENT } from '../js/data.js'
 import { pendingActions, acceptView } from '../js/net.js'
@@ -179,4 +179,27 @@ test('när värden får kontakt med servern sänds vyn om direkt, utan att vänt
   assert.equal(sent.length, n)
   host.connectionChanged(true)
   assert.equal(sent.length, n + 1)
+})
+
+test('hjärtslaget är glesare på slutskärmen men omstart sänds direkt', () => {
+  const { host, sent, clock } = setup()
+  host.receive({ t: 'join', pid: 'p1', name: 'Nisse', avatar: '🎅' })
+  host.state.phase = 'final'
+  host.broadcast()
+  const n = sent.length
+  clock.t += HEARTBEAT_MS
+  host.tickOnce()
+  assert.equal(sent.length, n)
+  clock.t += FINAL_HEARTBEAT_MS - HEARTBEAT_MS - 1
+  host.tickOnce()
+  assert.equal(sent.length, n)
+  clock.t += 1
+  host.tickOnce()
+  assert.equal(sent.length, n + 1)
+  host.restart()
+  assert.equal(sent.length, n + 2)
+  assert.equal(sent.at(-1).phase, 'lobby')
+  clock.t += HEARTBEAT_MS
+  host.tickOnce()
+  assert.equal(sent.length, n + 3)
 })

@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { slotLabels, standings, estimateRows, esc, fmt, pickLine, joinUrl, codeFromUrl } from '../js/uilogic.js'
+import { slotLabels, standings, estimateRows, esc, fmt, pickLine, joinUrl, codeFromUrl, shouldPing, wantsWakeLock, staleAfter } from '../js/uilogic.js'
+import { FINAL_HEARTBEAT_MS } from '../js/host.js'
 
 test('slotLabels beskriver varje lucka i tidslinjen', () => {
   assert.deepEqual(slotLabels([{ year: 1960 }]), ['Före 1960', 'Efter 1960'])
@@ -59,4 +60,32 @@ test('joinUrl och codeFromUrl hör ihop', () => {
   assert.equal(codeFromUrl('https://exempel.se/julspel/'), '')
   assert.equal(codeFromUrl('https://exempel.se/julspel/?r=ab-cd'), 'ABCD')
   assert.equal(joinUrl('https://exempel.se/julspel/index.html', 'ABCD'), 'https://exempel.se/julspel/index.html?r=ABCD')
+})
+
+test('shouldPing: bara den som spelar pingar, och inte på slutskärmen', () => {
+  assert.equal(shouldPing({ playing: true, phase: 'answer' }), true)
+  assert.equal(shouldPing({ playing: true, phase: 'lobby' }), true)
+  assert.equal(shouldPing({ playing: true, phase: undefined }), true)
+  assert.equal(shouldPing({ playing: true, phase: 'final' }), false)
+  assert.equal(shouldPing({ playing: false, phase: 'answer' }), false)
+})
+
+test('wantsWakeLock: skärmen hålls tänd under spel men inte på slutskärmen eller utanför spel', () => {
+  const on = { role: 'client', playing: true, visible: true, phase: 'answer' }
+  assert.equal(wantsWakeLock(on), true)
+  assert.equal(wantsWakeLock({ ...on, phase: undefined }), true)
+  assert.equal(wantsWakeLock({ ...on, phase: 'lobby' }), true)
+  assert.equal(wantsWakeLock({ ...on, phase: 'final' }), false)
+  assert.equal(wantsWakeLock({ ...on, visible: false }), false)
+  assert.equal(wantsWakeLock({ ...on, role: null }), false)
+  assert.equal(wantsWakeLock({ ...on, role: 'host', phase: 'final' }), false)
+  // Tv-läget: värdens skärm är allas resultattavla och ska inte slockna.
+  assert.equal(wantsWakeLock({ role: 'host', playing: false, visible: true, phase: 'final' }), true)
+  assert.equal(wantsWakeLock({ role: 'client', playing: false, visible: true, phase: 'final' }), false)
+})
+
+test('staleAfter: slutskärmen tål längre tystnad eftersom värden sänder glesare där', () => {
+  assert.equal(staleAfter('answer'), 6000)
+  assert.equal(staleAfter(undefined), 6000)
+  assert.ok(staleAfter('final') >= 2 * FINAL_HEARTBEAT_MS)
 })
